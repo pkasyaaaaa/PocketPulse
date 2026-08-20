@@ -1,0 +1,66 @@
+version: "3.8"
+
+services:
+  # 1. PostgreSQL Database Container
+  postgres:
+    image: postgres:16-alpine
+    container_name: pocketpulse-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: pocketpulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pocketpulse-net
+
+  # 2. Node.js Express REST API Container
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pocketpulse-api
+    restart: always
+    environment:
+      PORT: 5000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgrespassword
+      DB_NAME: pocketpulse
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pocketpulse-net
+
+  # 3. Adminer (Web Database Management UI - like phpMyAdmin, but for PostgreSQL)
+  db-admin:
+    image: adminer:latest
+    container_name: pocketpulse-adminer
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+    networks:
+      - pocketpulse-net
+
+volumes:
+  pgdata:
+    driver: local
+
+networks:
+  pocketpulse-net:
+    driver: bridge
